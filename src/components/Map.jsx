@@ -81,6 +81,8 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
   const zoomRef = useRef(6.5)
   const domainsRef = useRef([])
   const rScaleRef = useRef(null)
+  const needsDataUpdateRef = useRef(true)   // full D3 join needed
+  const prevInDetailRef = useRef(false)      // detect mode transitions
   const [mapReady, setMapReady] = useState(false)
   const [inDetailMode, setInDetailMode] = useState(false)
 
@@ -252,6 +254,9 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
     const map = mapRef.current
     const svg = svgRef.current
     if (!map || !svg || projects.length === 0) return
+
+    // Any prop change → signal a full data join on the next frame
+    needsDataUpdateRef.current = true
 
     const overviewG = svg.select('#overview')
     const detailG = svg.select('#detail')
@@ -454,22 +459,49 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
     }
 
     // ── Main loop ─────────────────────────────────────────────────────────────
-    // CSS transitions on the groups handle the cross-fade — no D3 transitions needed.
+    // Two paths:
+    //  • Full update  — runs when data/filters change (D3 join, enter/exit)
+    //  • Fast path    — runs every pan/zoom frame (position-only, no join)
     let pendingYearTransition = true
 
     function renderAll() {
       const zoom = zoomRef.current
       const inDetail = zoom >= ZOOM_THRESHOLD
+      const modeChanged = inDetail !== prevInDetailRef.current
+      prevInDetailRef.current = inDetail
 
-      if (inDetail) {
-        renderDetail()
-        detailG.style('opacity', 1).style('pointer-events', null)
-        overviewG.style('opacity', 0).style('pointer-events', 'none')
+      // Mode transition forces a full data update on the new layer
+      if (modeChanged) needsDataUpdateRef.current = true
+
+      // Layer visibility (CSS transition handles the fade)
+      overviewG.style('opacity', inDetail ? 0 : 1).style('pointer-events', inDetail ? 'none' : null)
+      detailG.style('opacity', inDetail ? 1 : 0).style('pointer-events', inDetail ? null : 'none')
+
+      if (needsDataUpdateRef.current) {
+        // ── Full update: data join, enter/exit, colors ──────────────────────
+        needsDataUpdateRef.current = false
+        if (inDetail) {
+          renderDetail()
+        } else {
+          renderOverview(pendingYearTransition)
+          pendingYearTransition = false
+        }
       } else {
-        renderOverview(pendingYearTransition)
-        pendingYearTransition = false
-        overviewG.style('opacity', 1).style('pointer-events', null)
-        detailG.style('opacity', 0).style('pointer-events', 'none')
+        // ── Fast path: positions only, no D3 join ───────────────────────────
+        if (inDetail) {
+          detailG.selectAll('g.dot').each(function(d) {
+            const [cx, cy] = projectPoint([d.lng, d.lat])
+            const iconCfg = CATEGORY_ICON[d.category]
+            d3.select(this).attr('transform', iconCfg
+              ? iconTransform(cx, cy, iconCfg.key, zoom, iconCfg.flipX)
+              : `translate(${cx},${cy})`)
+          })
+        } else {
+          overviewG.selectAll('g.bubble').each(function(d) {
+            const [cx, cy] = projectPoint(d.centroid)
+            d3.select(this).attr('transform', `translate(${cx},${cy})`)
+          })
+        }
       }
     }
 
@@ -495,6 +527,29 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
   return (
     <>
       <div ref={containerRef} style={{ position: 'fixed', top: 52, left: 0, right: 0, bottom: 72 }} />
+      {/* Zoom controls */}
+      <div style={{
+        position: 'fixed', bottom: 90, right: 16, zIndex: 200,
+        display: 'flex', flexDirection: 'column', gap: 4,
+      }}>
+        {[{ label: '+', fn: () => mapRef.current?.zoomIn() },
+          { label: '−', fn: () => mapRef.current?.zoomOut() }
+        ].map(({ label, fn }) => (
+          <button key={label} onClick={fn} style={{
+            width: 36, height: 36,
+            background: 'rgba(26,58,94,0.88)',
+            border: '1.5px solid rgba(126,184,224,0.3)',
+            borderRadius: 8,
+            color: '#7eb8e0', fontSize: 18, fontWeight: 300,
+            cursor: 'pointer', fontFamily: 'inherit',
+            backdropFilter: 'blur(8px)',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            lineHeight: 1,
+          }}>{label}</button>
+        ))}
+      </div>
+
       {inDetailMode && (
         <button
           onClick={() => mapRef.current?.fitBounds(DEFAULT_BOUNDS, { padding: 48, duration: 700 })}
