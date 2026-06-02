@@ -86,7 +86,7 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
 
   // Load domain centroids once
   useEffect(() => {
-    fetch('/recovery_domains.geojson')
+    fetch(`${import.meta.env.BASE_URL}recovery_domains.geojson`)
       .then(r => r.json())
       .then(geo => {
         domainsRef.current = geo.features.map(f => ({
@@ -198,7 +198,7 @@ export default function Map({ projects, activeYear, activeCategories, statusFilt
         map.setLayoutProperty(LABEL, 'visibility', 'visible')
         return
       }
-      fetch('/bear_range.geojson').then(r => r.json()).then(geojson => {
+      fetch(`${import.meta.env.BASE_URL}bear_range.geojson`).then(r => r.json()).then(geojson => {
         if (!map.getSource(SOURCE)) map.addSource(SOURCE, { type: 'geojson', data: geojson })
         if (!map.getLayer(FILL))
           map.addLayer({ id: FILL, type: 'fill', source: SOURCE,

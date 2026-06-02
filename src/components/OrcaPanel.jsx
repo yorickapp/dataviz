@@ -11,7 +11,7 @@ export default function OrcaPanel({ year }) {
   const [data, setData] = useState([])
 
   useEffect(() => {
-    fetch('/orca_population.json').then(r => r.json()).then(setData)
+    fetch(`${import.meta.env.BASE_URL}orca_population.json`).then(r => r.json()).then(setData)
   }, [])
 
   const { linePath, xScale, yScale, currentCount } = useMemo(() => {
