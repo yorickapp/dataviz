@@ -34,6 +34,10 @@ export default function Header({ projects, activeYear }) {
         }}>
           Pacific Coastal Salmon Recovery Fund
         </span>
+        <span style={{ color: '#2b6896', fontSize: 14 }}>|</span>
+        <span style={{ fontSize: 12, color: '#7eb8e0', letterSpacing: '0.02em' }}>
+          Mapped by Steve Libbey · Data from 2000–2025
+        </span>
       </div>
       <div style={{ display: 'flex', gap: 28, alignItems: 'center' }}>
         <Stat label="Projects" value={totalProjects.toLocaleString()} />
